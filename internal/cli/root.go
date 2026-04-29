@@ -40,6 +40,7 @@ func NewRoot() *cobra.Command {
 		newDoctorCmd(),
 		newSchemaCmd(),
 		newAdapterCmd(),
+		newBuildCmd(),
 	)
 	return root
 }
