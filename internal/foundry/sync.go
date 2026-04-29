@@ -1,0 +1,120 @@
+package foundry
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/fab-oss/foundry/internal/bundle"
+)
+
+// DefaultBundleURL is the upstream bundle repo. A consumer can override it in
+// foundry.lock (and `fab init` will write whichever URL was provided).
+const DefaultBundleURL = "https://github.com/fab-oss/foundry.git"
+
+// Syncer drives the `fab sync` command described in elo_init.md §5.
+//
+// Steps performed:
+//
+//	1. Clone the bundle into .fab/cache/foundry-<sha>/ via Cloner.
+//	2. For every official layer in the manifest, create a symlink
+//	   layers/<name> -> ../.fab/cache/foundry-<sha>/layers/<name>.
+//	3. Update foundry.lock with the resolved bundle pin.
+//
+// The sparse-checkout step described in the doc is conceptually correct but
+// `git clone --depth 1` is sufficient for the prototype. We can add
+// `git sparse-checkout` later without changing this contract.
+type Syncer struct {
+	Root    string         // foundry root directory
+	Cloner  bundle.Cloner  // injected so tests use MockCloner
+	URL     string         // override DefaultBundleURL (optional)
+	Ref     string         // override bundle tag (optional)
+}
+
+// Run executes a sync against the manifest already on disk.
+func (s Syncer) Run(ctx context.Context) (*Lock, error) {
+	if s.Cloner == nil {
+		s.Cloner = bundle.GitCloner{}
+	}
+	manifest, err := LoadManifest(filepath.Join(s.Root, ManifestFile))
+	if err != nil {
+		return nil, err
+	}
+
+	url := s.URL
+	if url == "" {
+		url = DefaultBundleURL
+	}
+	ref := s.Ref
+
+	gitRef, digest, err := s.Cloner.Clone(ctx, url, ref, bundle.CacheDir(s.Root, "pending"))
+	if err != nil {
+		return nil, fmt.Errorf("clone bundle: %w", err)
+	}
+
+	// Re-locate the cache dir under the resolved SHA so subsequent syncs are
+	// content-addressed. We rename pending → final.
+	finalCache := bundle.CacheDir(s.Root, gitRef)
+	pending := bundle.CacheDir(s.Root, "pending")
+	if pending != finalCache {
+		_ = os.RemoveAll(finalCache)
+		if err := os.Rename(pending, finalCache); err != nil {
+			return nil, fmt.Errorf("rename cache: %w", err)
+		}
+	}
+
+	// Create symlinks for every active official layer.
+	bundleLayers := make([]BundleLayer, 0, len(manifest.Spec.Layers))
+	for _, l := range manifest.Spec.Layers {
+		linkPath := filepath.Join(s.Root, "layers", l.Name)
+		target := filepath.Join(finalCache, "layers", l.Name)
+		if _, err := os.Stat(target); err != nil {
+			return nil, fmt.Errorf("layer %q not found in bundle %s: %w", l.Name, gitRef, err)
+		}
+		if err := replaceSymlink(target, linkPath); err != nil {
+			return nil, err
+		}
+		bundleLayers = append(bundleLayers, BundleLayer{Name: l.Name, Version: l.Version})
+	}
+
+	lock := &Lock{
+		Bundle: &BundlePin{
+			URL:    url,
+			Ref:    ref,
+			GitRef: gitRef,
+			Digest: digest,
+			Layers: bundleLayers,
+		},
+	}
+	if err := lock.Save(filepath.Join(s.Root, LockFile)); err != nil {
+		return nil, err
+	}
+	return lock, nil
+}
+
+// replaceSymlink atomically replaces (or creates) a symlink at link pointing to target.
+func replaceSymlink(target, link string) error {
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		return err
+	}
+	// Refuse to overwrite a real directory — that would be a local layer.
+	if info, err := os.Lstat(link); err == nil {
+		if info.Mode()&os.ModeSymlink == 0 && info.IsDir() {
+			return fmt.Errorf("%s is a directory, not a symlink — refusing to overwrite local layer", link)
+		}
+		if err := os.Remove(link); err != nil {
+			return err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+
+	// Use a relative path so the symlink is portable across machines.
+	rel, err := filepath.Rel(filepath.Dir(link), target)
+	if err != nil {
+		rel = target
+	}
+	return os.Symlink(rel, link)
+}
