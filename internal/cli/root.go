@@ -39,6 +39,7 @@ func NewRoot() *cobra.Command {
 		newResolveCmd(),
 		newDoctorCmd(),
 		newSchemaCmd(),
+		newAdapterCmd(),
 	)
 	return root
 }
