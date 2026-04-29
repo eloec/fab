@@ -6,9 +6,16 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/fab-oss/foundry/internal/bundle"
+	"github.com/fab-oss/foundry/internal/version"
 )
+
+// versionCheckBundleCompatible aliases version.CheckBundleCompatible so the
+// dependency on the version package is colocated with its sole call site —
+// keeps the import graph easy to scan.
+var versionCheckBundleCompatible = version.CheckBundleCompatible
 
 // DefaultBundleURL is the upstream bundle repo. A consumer can override it in
 // foundry.lock (and `fab init` will write whichever URL was provided).
@@ -48,6 +55,17 @@ func (s Syncer) Run(ctx context.Context) (*Lock, error) {
 		url = DefaultBundleURL
 	}
 	ref := s.Ref
+
+	// gaps.md raised the question of CLI ↔ bundle version compatibility.
+	// We answer it here: if the caller pinned a ref that looks like a
+	// semver (e.g. "v1.2.0"), validate it falls inside the CLI's supported
+	// range before doing the clone. Anything else (branch names, SHAs)
+	// passes — the strict check only applies to declared release tags.
+	if v := strings.TrimPrefix(ref, "v"); strings.Count(v, ".") == 2 {
+		if err := versionCheckBundleCompatible(v); err != nil {
+			return nil, err
+		}
+	}
 
 	gitRef, digest, err := s.Cloner.Clone(ctx, url, ref, bundle.CacheDir(s.Root, "pending"))
 	if err != nil {
