@@ -37,6 +37,7 @@ func NewRoot() *cobra.Command {
 		newLayerCmd(),
 		newUpgradeCmd(),
 		newResolveCmd(),
+		newDoctorCmd(),
 	)
 	return root
 }
