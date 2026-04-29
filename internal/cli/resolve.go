@@ -5,19 +5,21 @@ import (
 
 	"github.com/fab-oss/foundry/internal/foundry"
 	"github.com/fab-oss/foundry/internal/jsonout"
+	"github.com/fab-oss/foundry/internal/layer"
 	"github.com/fab-oss/foundry/internal/logx"
 	"github.com/spf13/cobra"
 )
 
 // newResolveCmd is the layer-graph validator described in elo_layers.md §8.
-// At this stage it just validates the manifest and confirms the lock is
-// readable; richer resolution (transitive deps, version ranges, cross-layer
-// schema references) lands in the elo_layers.md commit.
+//
+// It loads foundry.yaml, runs the layer Resolver (topological sort + dep
+// validation), and confirms foundry.lock is readable. With --check it
+// returns non-zero on any failure — the CI gate for layer-graph correctness.
 func newResolveCmd() *cobra.Command {
 	var check bool
 	cmd := &cobra.Command{
 		Use:   "resolve",
-		Short: "Validate the manifest and the resolved lock.",
+		Short: "Validate the manifest, the layer graph, and the lock.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			root, err := findFoundryRoot()
 			if err != nil {
@@ -27,14 +29,32 @@ func newResolveCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			plan, layerErr := layer.Resolver{Root: root}.Resolve()
 			lock, _ := foundry.LoadLock(filepath.Join(root, foundry.LockFile))
+
 			if globalJSON {
-				return jsonout.Write(cmd.OutOrStdout(), jsonout.OK(map[string]any{
+				out := map[string]any{
 					"manifest": m,
 					"lock":     lock,
-				}))
+				}
+				if plan != nil {
+					out["order"] = layerOrder(plan)
+				}
+				if layerErr != nil {
+					return jsonout.Write(cmd.OutOrStdout(), jsonout.Fail("RESOLVE_FAILED", layerErr.Error(), nil))
+				}
+				return jsonout.Write(cmd.OutOrStdout(), jsonout.OK(out))
 			}
-			logx.Info("Foundry %q resolves cleanly with %d active layer(s).", m.Metadata.Name, len(m.Spec.Layers))
+			if layerErr != nil {
+				return layerErr
+			}
+			logx.Info("Foundry %q resolves cleanly.", m.Metadata.Name)
+			if plan != nil {
+				logx.Info("Topological order:")
+				for i, mn := range plan.Order {
+					logx.Info("  %d. %s %s", i+1, mn.Metadata.Name, mn.Metadata.Version)
+				}
+			}
 			if check {
 				logx.Info("(--check passed)")
 			}
@@ -43,4 +63,12 @@ func newResolveCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&check, "check", false, "exit non-zero on resolution failure (CI gate)")
 	return cmd
+}
+
+func layerOrder(p *layer.Plan) []string {
+	out := make([]string, 0, len(p.Order))
+	for _, m := range p.Order {
+		out = append(out, m.Metadata.Name)
+	}
+	return out
 }
