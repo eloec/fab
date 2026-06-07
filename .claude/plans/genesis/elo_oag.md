@@ -28,7 +28,7 @@ structured data validated by the schema — not in free text. Retrieval runs thr
 same OSDK, the same access policies, and the same edit layer as every app.
 
 OAG is the surface that turns the ontology from something apps query into something an
-LLM can query, reason over, and cite.
+LLM can query and reason over.
 
 ---
 
@@ -44,7 +44,6 @@ The difference is the retrieval unit, and everything follows from it.
 | Permissions | Bolted on, separate | Doc-level ACL, post-filter | Inherited from ontology access policies (`elo_ontology.md §17`) |
 | Grounding | Raw text in prompt | Raw text + citations | Structured objects + links in prompt |
 | Unstructured content | Chunk + embed | Crawl + index | Chunk objects linked into the graph (§7) |
-| Source link-back | Rare | Citations to documents | Every object carries a source reference (§8) |
 | Freshness | Re-embed job | Re-crawl | Embedding Function on the same trigger as the data |
 | Hallucination surface | High — model re-derives structure | Medium | Low — structure comes from the schema |
 
@@ -76,11 +75,9 @@ belongs to.
 
 The rest of this document is how the object becomes retrievable: vectors as a declared
 shape (§4) computed by a Function (§5) through a swappable adapter (§6); unstructured text
-as chunk objects (§7); how every object carries a reference back to its source (§8); the
-query handle retrieval is built on (§9); how object data and embeddings are indexed
-(§10–§11); how the model queries the ontology structurally (§12) and semantically (§13);
-the declared retrievers that package both (§14); and how permissions are enforced for free
-(§15).
+as chunk objects (§7); the query handle retrieval is built on (§8); how object data and
+embeddings are indexed (§9–§10); how the model queries the ontology structurally (§11) and
+semantically (§12); and the declared retrievers that package both (§13).
 
 ---
 
@@ -151,7 +148,7 @@ type — typed `vector(1536)` columns, not an EAV bag. A3 holds.
 
 The OSDK never selects a vector property in a normal object read. `osdk.customer.get(id)`
 returns `name` and `description`, not the 1536 floats. Vectors are touched only by KNN
-operations (§13). This keeps object reads cheap.
+operations (§12). This keeps object reads cheap.
 
 ---
 
@@ -249,7 +246,7 @@ adapters:
 | Facade | Owner layer | Implementations |
 |--------|-------------|-----------------|
 | `embedding` | `meta-ai` | openai, anthropic, bedrock, nemo, sentence-transformers, local |
-| `vector-index` | `meta-elo` | pgvector, qdrant, lancedb, pinecone (see §11) |
+| `vector-index` | `meta-elo` | pgvector, qdrant, lancedb, pinecone (see §10) |
 
 Swapping providers is a one-line change in `foundry.yaml` plus a re-embed — `fab oag embed
 <type> --all`. App and retriever code never name a provider; they reference the vector
@@ -280,7 +277,7 @@ spec:
       type: string
     - name: text
       type: string
-      indexed: true            # full-text indexed for lexical retrieval (§13)
+      indexed: true            # full-text indexed for lexical retrieval (§12)
     - name: ordinal
       type: int
     - name: text_embedding
@@ -315,59 +312,7 @@ reuses link traversal for hydration.
 
 ---
 
-## 8. Source References
-
-Glean returns answers that link back to the source documents they came from; its
-architecture stores the embeddings and the graph in a search index plus a relational store
-and cites sources in chat (see the Glean + Amazon Bedrock writeup,
-https://aws.amazon.com/blogs/awsmarketplace/transform-enterprise-search-knowledge-discovery-glean-amazon-bedrock/).
-OAG needs the same property: every retrieved object must be traceable back to where it came
-from, so an answer can cite a record and a user can open it.
-
-Because objects in ELO are populated by pipelines from source systems, the source is known
-at ingestion time. A small interface carries it:
-
-```yaml
-# schema/interfaces/sourced.yaml
-apiVersion: fab/v1
-kind: Interface
-metadata:
-  name: Sourced
-  layer: meta-oag
-spec:
-  properties:
-    - name: source_system     # "salesforce" | "zendesk" | "s3" | ...
-      type: string
-    - name: source_record_id  # the primary key in the source system
-      type: string
-    - name: source_url        # a deep link back to the original record or document
-      type: string
-      nullable: true
-```
-
-An object type that comes from a source implements `Sourced`, and the pipeline mapping fills
-the three properties from the source row (`elo_pipelines.md`):
-
-```yaml
-# schema/objects/customer.yaml
-spec:
-  implements: [Sourced]       # Customer carries a reference back to its CRM record
-```
-
-Retrieval includes the source reference in its projection so the model can cite it and a UI
-can render a link. For chunk objects the citation is a chain: the `DocChunk` links to its
-parent (`Contract`), and the parent implements `Sourced`, so a chunk hit resolves to the
-contract and the contract's `source_url`. The chunk's `ordinal` pins the location within the
-document. Nothing about citation is special-cased — it is an interface, a pipeline mapping,
-and a link traversal the ontology already supports.
-
-This is the difference between citing a passage and citing a record: a document index can
-point at the text it returned; OAG points at the typed object, and the object points at its
-origin in the system it was ingested from.
-
----
-
-## 9. ObjectSet
+## 8. ObjectSet
 
 Retrieval is built on the ObjectSet, so it is worth defining precisely. An **ObjectSet** is
 ELO's query unit (introduced in `elo_ontology.md §2`): a typed, filtered, permission-scoped
@@ -383,8 +328,8 @@ The operators an ObjectSet supports:
 | `sort` | Order by a property |
 | `aggregate` | Count, sum, average, group over the set |
 | `traverse` | Follow a typed link to the related ObjectSet — a graph hop, also called a search-around |
-| `nearest` | (added by OAG, §13) vector KNN over a vector property |
-| `match` | (added by OAG, §13) lexical relevance over an indexed text property |
+| `nearest` | (added by OAG, §12) vector KNN over a vector property |
+| `match` | (added by OAG, §12) lexical relevance over an indexed text property |
 
 ```python
 # An ObjectSet describing enterprise customers in a fleet, with their open orders
@@ -401,16 +346,16 @@ for order in open_orders:                     # now it executes, as one compiled
 
 Two properties matter for everything downstream. First, an ObjectSet is produced and
 consumed only through the OSDK, so it always carries the caller's access policies — there is
-no way to hold an ObjectSet that escapes permission scoping (§15). Second, an ObjectSet is
+no way to hold an ObjectSet that escapes permission scoping. Second, an ObjectSet is
 compiled, not built as a string at request time: the query engine turns the composed
 operators into one fixed, plan-cacheable query (A7, X2 of `elo_philosophy.md`). The
 **ObjectSet query engine** is the runtime component that serves these queries; both
-structured query (§12) and semantic retrieval (§13) are ObjectSet operations that engine
+structured query (§11) and semantic retrieval (§12) are ObjectSet operations that engine
 runs.
 
 ---
 
-## 10. The Index Funnel
+## 9. The Index Funnel
 
 An ObjectSet operator like `match` or `nearest` cannot scan every row on every query and
 stay fast. It reads prebuilt indexes. The component that builds and maintains those indexes
@@ -428,7 +373,7 @@ WRITES (truth)                  INDEX FUNNEL                    READS (serving)
 pipelines ─┐                                          ┌──► lexical index ─┐
 Functions ─┼─► object store ───► Index Funnel ────────┤    (full-text)    ├─► ObjectSet
 Actions   ─┘   (Atlas tables,    (incremental,        └──► vector index ──┘    query engine
-               source of truth)   decoupled)               (HNSW, §11)         .match / .nearest
+               source of truth)   decoupled)               (HNSW, §10)         .match / .nearest
 ```
 
 What the Index Funnel does:
@@ -440,7 +385,7 @@ What the Index Funnel does:
 - **Outputs.** It maintains two derived index structures over that data: the **lexical
   index** (an inverted full-text index over properties marked `indexed: true`, which backs
   `match`) and the **vector index** (the ANN index over vector properties, which backs
-  `nearest`, §11).
+  `nearest`, §10).
 - **Incremental.** When an object's indexed text changes, the Funnel reindexes that object's
   lexical entry; when an embedding Function rewrites a vector property, the Funnel updates
   that vector in the ANN index. It does not rebuild the world on every write.
@@ -451,15 +396,15 @@ What the Index Funnel does:
 
 The Funnel is not a source of truth and never holds one. The object tables are canonical
 (A1, A3); the lexical and vector indexes are derived and rebuildable from them. If an index
-is corrupted or a backend is swapped (§11), the Funnel rebuilds it from the object store —
+is corrupted or a backend is swapped (§10), the Funnel rebuilds it from the object store —
 the same way `fab oag embed --all` rebuilds embeddings. This is the boundary that makes the
 indexing substrate replaceable without touching schema or apps.
 
 ---
 
-## 11. The Vector Index Backend
+## 10. The Vector Index Backend
 
-`nearest` (§13) finds the objects whose embedding is closest to a query embedding. Doing that
+`nearest` (§12) finds the objects whose embedding is closest to a query embedding. Doing that
 by computing the distance to every vector is linear in the corpus and too slow past a few
 thousand objects. A **vector index** is a data structure that answers "which vectors are
 nearest to this one" in sublog time by trading exactness for speed — **approximate
@@ -470,7 +415,7 @@ index `pgvector` builds and the one the CREATE TABLE in §4 declares. The query 
 
 Like the object store (`elo_ontology.md §18`), the vector index sits behind the ObjectSet
 query engine, which is the abstraction boundary. The default backend is pgvector — HNSW
-indexes co-located in the object store database, maintained by the Index Funnel (§10), so
+indexes co-located in the object store database, maintained by the Index Funnel (§9), so
 there is no second datastore to provision, secure, or keep in sync.
 
 ```
@@ -505,16 +450,17 @@ price of memory and build time; `metric` must match the embedding model's traini
 (cosine for most text models). The `index` block is the same kind of declaration as
 `indexed: true` on a scalar property.
 
-Keeping vectors in PostgreSQL alongside the object tables is what makes §15 work: a KNN query
-and the row and property access filters run in the same query against the same rows, so
-permission enforcement is not a separate post-filter. A dedicated vector DB becomes
+Keeping vectors in PostgreSQL alongside the object tables is what makes permission-scoped
+retrieval work: a KNN query and the row and property access filters run in the same query
+against the same rows, so permission enforcement is not a separate post-filter. A dedicated
+vector DB becomes
 worthwhile only at corpus sizes where pgvector HNSW recall or latency degrades; because the
 backend is behind the query engine, that migration is a `foundry.yaml` change and a re-index
 the Funnel performs, never an app rewrite.
 
 ---
 
-## 12. Object Query
+## 11. Object Query
 
 OAG exposes the ontology to a model through two query surfaces. The first is **object
 query**: structured retrieval over a configured set of object types. It is the precise,
@@ -526,7 +472,7 @@ An object query is configured, not open-ended. You list the object types it may 
 per type, the properties it may read:
 
 ```yaml
-# an object-query configuration (used standalone, or embedded in a Retriever — §14)
+# an object-query configuration (used standalone, or embedded in a Retriever — §13)
 objects:
   - object_type: Customer
     properties: [id, name, tier, health_score]     # accessible properties — projection for token efficiency
@@ -538,7 +484,7 @@ operations: [filter, aggregate, inspect, traverse]
 traverse: [customer_orders, customer_tickets, account_owner]   # the links it may follow
 ```
 
-The four operations, each an ObjectSet operation (§9):
+The four operations, each an ObjectSet operation (§8):
 
 - **filter** — narrow a type by property or link conditions (`tier="enterprise"`,
   `status="open"`).
@@ -554,19 +500,19 @@ configuration lists, not every column, so context stays small and the model is n
 fields it should not reason over. **Multiple object types in one configuration** let a single
 query surface span the entities a task needs — customers, their orders, their tickets —
 without opening the whole ontology. And because every operation is an ObjectSet operation, an
-object query is permission-scoped by construction (§15): the configured properties are
+object query is permission-scoped by construction: the configured properties are
 further trimmed to what the caller may see.
 
 Object query is for when the model knows what it is looking for and how to navigate to it.
-Semantic retrieval (§13) is for when it does not.
+Semantic retrieval (§12) is for when it does not.
 
 ---
 
-## 13. Hybrid Retrieval
+## 12. Hybrid Retrieval
 
 The second query surface is **semantic retrieval**: finding objects by meaning when there is
-no exact filter to write. It adds the two ObjectSet operators introduced in §9 — `nearest`
-(vector KNN, §11) and `match` (lexical relevance over the Funnel's full-text index) — and
+no exact filter to write. It adds the two ObjectSet operators introduced in §8 — `nearest`
+(vector KNN, §10) and `match` (lexical relevance over the Funnel's full-text index) — and
 fuses them.
 
 ```python
@@ -590,8 +536,7 @@ keyword = await (
 
 1. **Symbolic pre-filter.** `filter(...)` narrows to a typed, permission-scoped candidate set
    before any similarity math runs. KNN over a small typed set is faster and more precise than
-   KNN over an undifferentiated vector space, and the filter is where access control bites
-   (§15).
+   KNN over an undifferentiated vector space, and the filter is where access control bites.
 2. **Optional query preprocessing.** A retriever may rewrite the query (strip stopwords,
    expand synonyms) or use HyDE — generate a hypothetical answer with the model and embed that.
    Optional, declared on the retriever.
@@ -615,10 +560,10 @@ retriever author sets.
 
 ---
 
-## 14. Retrievers
+## 13. Retrievers
 
 A retriever is the declared, compiled, version-pinned packaging of a retrieval — object query
-(§12), semantic retrieval (§13), or both — that an application or LLM integration invokes by
+(§11), semantic retrieval (§12), or both — that an application or LLM integration invokes by
 name. It is to retrieval what a pre-compiled Query (`elo_osdk.md §4`) is to a hand-written one:
 the shape is fixed at `fab schema publish`, so there is no dynamic query construction in the
 hot path (A7, X2). Only the query text and `k` are bound parameters.
@@ -632,12 +577,12 @@ metadata:
   layer: app
 spec:
   description: "Find customer accounts relevant to a natural-language description."
-  # object-query surface (§12) — the structured types and accessible properties this retriever exposes
+  # object-query surface (§11) — the structured types and accessible properties this retriever exposes
   objects:
     - object_type: Customer
-      properties: [id, name, tier, health_score, source_url]   # source_url for citation (§8)
+      properties: [id, name, tier, health_score]
   operations: [filter, aggregate, inspect, traverse]
-  # semantic surface (§13)
+  # semantic surface (§12)
   query_preprocessing: none          # none | extract | synonyms | hyde
   retrieve:
     semantic:
@@ -651,13 +596,12 @@ spec:
     traverse: [customer_orders, account_owner]
     depth: 1
   returns:
-    properties: [id, name, tier, health_score, source_url]   # projected for token efficiency
+    properties: [id, name, tier, health_score]   # projected for token efficiency
 ```
 
 The compiler emits a version-pinned retriever module the same way it emits query modules. The
 retriever runs entirely through the OSDK, so it inherits the caller's access policies and
-edit-layer merge with no extra code, and its `returns` projection includes the source
-reference so callers can cite results (§8).
+edit-layer merge with no extra code.
 
 ```bash
 fab oag retriever test find_accounts --query "logistics companies at churn risk" --as user:alice
@@ -665,31 +609,7 @@ fab oag retriever test find_accounts --query "logistics companies at churn risk"
 
 ---
 
-## 15. Permission-Scoped Retrieval
-
-This is the property that makes OAG safe by construction, and it is inherited rather than
-rebuilt. Retrieval is an ObjectSet operation, ObjectSets go through the OSDK, and the OSDK
-enforces the ontology's access policies (`elo_ontology.md §17`). Therefore:
-
-- The KNN candidate set is the **post-access-policy** row set. Vectors of objects the caller
-  cannot see are never in the candidate pool.
-- **Property-level exclusions apply to the text and the vector.** If a role cannot see
-  `internal_risk_notes`, it cannot retrieve over an embedding the Function built from it, and
-  that text never enters a prompt. The same trimming applies to an object query's accessible
-  properties (§12).
-- **Not found = access denied** holds for retrieval too. A denied object is absent from
-  results; the model is never told it exists.
-- **Multi-tenant isolation** (`isolation_key`) is a compile-time guarantee on retrievers as on
-  every other query.
-
-The application or LLM integration that invokes a retriever runs it under the invoking user's
-OSDK token, so retrieval can only ever surface what that user could read directly. There is no
-second permission model to keep in sync. Every retrieval is written to `ont_audit_log` as a
-read by the invoking actor.
-
----
-
-## 16. The `meta-oag` Layer
+## 14. The `meta-oag` Layer
 
 OAG ships as an opt-in layer, like every capability above `meta-elo`. It depends on `meta-elo`
 (ontology runtime, ObjectSet query engine, Index Funnel, OSDK) and `meta-ai` (the embedding
@@ -709,7 +629,6 @@ spec:
     - { name: meta-ai,  version: ">=1.0.0, <2.0.0" }
   provides:
     kinds:        [Retriever]                       # the schema kind OAG registers
-    interfaces:   [Sourced]                         # source-reference interface (§8)
     runtimes:     [embedding]                       # the managed embedding Function runtime (§5)
     adapters:
       - { facade: vector-index, implementations: [pgvector, qdrant, lancedb] }
@@ -730,31 +649,27 @@ adapters:
 ```
 
 Adding `meta-oag` makes `Retriever` a valid schema kind, registers the `embedding` Function
-runtime and the `Sourced` interface, and surfaces `fab oag` tasks; removing it makes them
-disappear (FC3). Retrievers and vector properties are queryable over the `meta-elo` MCP server
+runtime, and surfaces `fab oag` tasks; removing it makes them disappear (FC3). Retrievers and
+vector properties are queryable over the `meta-elo` MCP server
 (FC4): a tool can ask `oag.retrievers()` or `ontology.type("Customer")` and learn which
 properties are embedded and what the retrievers return — navigation from declarations, no
 source reading.
 
 ---
 
-## 17. Repository Structure
+## 15. Repository Structure
 
 ```
 schema/
 ├── objects/
-│   ├── customer.yaml          # vector properties (shape only); implements Sourced (§8)
+│   ├── customer.yaml          # vector properties (shape only)
 │   └── doc_chunk.yaml         # chunk object type
-├── interfaces/
-│   └── sourced.yaml           # source-reference interface (provided by meta-oag)
 ├── links/
 │   └── contract_chunks.yaml
 ├── functions/
 │   └── embed_customer.yaml    # embedding Functions — own the model, source, chunking
-├── retrievers/                # declared retrieval (object query + semantic)
-│   └── find_accounts.yaml
-└── policies/
-    └── customer_access.yaml   # access policies retrieval inherits (§15)
+└── retrievers/                # declared retrieval (object query + semantic)
+    └── find_accounts.yaml
 
 pipelines/
 └── ingest_contracts.yaml      # lands Contract + DocChunk objects; embedding follows
@@ -765,7 +680,7 @@ Retrievers are first-class schema citizens, versioned with the ontology and comp
 
 ---
 
-## 18. FDE Workflow
+## 16. FDE Workflow
 
 ```bash
 # Add OAG to the stack
@@ -786,7 +701,7 @@ fab new retriever find_accounts --target Customer --semantic name_embedding --ob
 fab oag retriever test find_accounts --query "churn-risk logistics accounts" --as user:alice
 
 # Health checks (build-time)
-fab oag doctor               # vector dim vs model mismatch, missing source refs, stale embeddings
+fab oag doctor               # vector dim vs model mismatch, stale embeddings
 fab oag doctor --assert-current
 ```
 
@@ -795,7 +710,7 @@ same contract as `fab osdk status --assert-current` (`elo_osdk.md §9`).
 
 ---
 
-## 19. Design Rules
+## 17. Design Rules
 
 1. **The retrieval unit is the object** — OAG retrieves typed object sets with their links,
    never raw text chunks. Unstructured content becomes chunk objects linked into the graph (§7).
@@ -809,20 +724,15 @@ same contract as `fab osdk status --assert-current` (`elo_osdk.md §9`).
 5. **The embedding model and vector index are behind facades** — one-line swap in
    `foundry.yaml` plus a re-embed (A12); query and index models must match or `fab oag doctor`
    fails (A10).
-6. **Every object carries a source reference** — objects implement `Sourced`, filled by the
-   pipeline; retrieval projects it so answers cite the record and link back to its origin (§8).
-7. **The object store is truth; indexes are derived** — the Index Funnel maintains the lexical
+6. **The object store is truth; indexes are derived** — the Index Funnel maintains the lexical
    and vector indexes from the object tables, incrementally and decoupled from serving, and
-   rebuilds them on demand. It never holds a source of truth (§10).
-8. **An ObjectSet is lazy, composable, and permission-scoped** — it describes a query that
-   compiles to fixed SQL; it cannot escape the caller's access policies (§9, A7).
-9. **Object query projects only accessible properties** — multiple object types, each with a
+   rebuilds them on demand. It never holds a source of truth (§9).
+7. **An ObjectSet is lazy, composable, and permission-scoped** — it describes a query that
+   compiles to fixed SQL; it cannot escape the caller's access policies (§8, A7).
+8. **Object query projects only accessible properties** — multiple object types, each with a
    listed property set, supporting filter, aggregate, inspect, and traverse; projection keeps
-   context token-efficient and bounds what the model sees (§12).
-10. **Retrieval is an ObjectSet operation** — `nearest` and `match` compose with `filter` and
-    `traverse`; KNN runs over a symbolic, permission-scoped candidate set, fused with RRF (§13).
-11. **Retrievers are compiled and version-pinned** — declared in schema, fixed shape at publish;
+   context token-efficient and bounds what the model sees (§11).
+9. **Retrieval is an ObjectSet operation** — `nearest` and `match` compose with `filter` and
+   `traverse`; KNN runs over a symbolic, permission-scoped candidate set, fused with RRF (§12).
+10. **Retrievers are compiled and version-pinned** — declared in schema, fixed shape at publish;
     only query text and `k` are bound parameters (A7, X2).
-12. **Permissions are inherited, not rebuilt** — retrieval goes through the OSDK, so access
-    policies, property exclusions, isolation keys, and not-found-equals-denied apply for free.
-    There is no second permission model.
