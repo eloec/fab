@@ -1,0 +1,14 @@
+apiVersion: fab/v1
+kind: ObjectType
+metadata: { name: Organization }
+spec:
+  primaryKey: id
+  implements:
+    - { layer: meta-core, type: Auditable }
+  properties:
+    - { name: id,         type: string }
+    - { name: name,       type: string, editPolicy: user_wins }
+    - { name: plan_tier,  type: string, values: [free, pro, enterprise], editPolicy: pipeline_wins }
+    - { name: created_at, type: timestamp }
+    - { name: updated_at, type: timestamp }
+    - { name: created_by, type: string }

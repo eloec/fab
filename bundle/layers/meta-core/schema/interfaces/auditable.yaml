@@ -1,0 +1,8 @@
+apiVersion: fab/v1
+kind: Interface
+metadata: { name: Auditable }
+spec:
+  properties:
+    - { name: created_at, type: timestamp }
+    - { name: updated_at, type: timestamp }
+    - { name: created_by, type: string }

@@ -97,6 +97,92 @@ func CacheDir(root, gitRef string) string {
 	return filepath.Join(root, ".fab", "cache", "foundry-"+short)
 }
 
+// PathCloner copies a bundle from a local on-disk source. Useful for two
+// scenarios:
+//
+//  1. Local development of the canonical bundle (no need to publish a remote
+//     git repo just to consume the layers in another foundry).
+//  2. Air-gapped installs where an operator stages the bundle out-of-band.
+//
+// The url passed to Clone may be either "file:///abs/path" or a plain
+// absolute path; both are accepted. The "git ref" reported back is a
+// content hash over the source tree, so a stale source produces a stable
+// (and visibly different) digest from a fresh one.
+type PathCloner struct{}
+
+// Clone copies the directory at url into destination. The hash returned is
+// sha256 over the sorted (path, content) pairs, providing the same
+// content-addressing guarantee as a real git clone.
+func (PathCloner) Clone(_ context.Context, url, _ , destination string) (string, string, error) {
+	src := strings.TrimPrefix(url, "file://")
+	if src == "" {
+		return "", "", errors.New("bundle url is empty")
+	}
+	if _, err := os.Stat(src); err != nil {
+		return "", "", fmt.Errorf("local bundle source: %w", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil {
+		return "", "", fmt.Errorf("ensure cache parent: %w", err)
+	}
+	if exists(destination) {
+		_ = os.RemoveAll(destination)
+	}
+	if err := copyDir(src, destination); err != nil {
+		return "", "", fmt.Errorf("copy bundle: %w", err)
+	}
+	gitRef, err := hashTree(destination)
+	if err != nil {
+		return "", "", err
+	}
+	return gitRef, hashRef(url, gitRef), nil
+}
+
+func copyDir(src, dst string) error {
+	return filepath.Walk(src, func(p string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, p)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dst, rel)
+		if info.IsDir() {
+			return os.MkdirAll(target, info.Mode())
+		}
+		buf, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return err
+		}
+		return os.WriteFile(target, buf, info.Mode())
+	})
+}
+
+func hashTree(root string) (string, error) {
+	h := sha256.New()
+	err := filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
+		if err != nil || info.IsDir() {
+			return err
+		}
+		rel, _ := filepath.Rel(root, p)
+		body, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(h, "%s\x00", rel)
+		h.Write(body)
+		h.Write([]byte{'\n'})
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
 // MockCloner is a Cloner used in tests. It writes a tiny layer tree to
 // destination so SymlinkLayers has something to link.
 type MockCloner struct {

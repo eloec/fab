@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/fab-oss/foundry/internal/adapter"
+	"github.com/fab-oss/foundry/pkg/adapter"
 )
 
 func TestRegistryBuildsRegisteredAdapter(t *testing.T) {

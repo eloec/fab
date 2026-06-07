@@ -1,0 +1,12 @@
+apiVersion: fab/v1
+kind: ObjectType
+metadata: { name: Attachment }
+spec:
+  primaryKey: id
+  properties:
+    - { name: id,           type: string }
+    - { name: blob_key,     type: string, unique: true }
+    - { name: content_type, type: string }
+    - { name: size_bytes,   type: int }
+    - { name: uploaded_at,  type: timestamp }
+    - { name: uploaded_by,  type: string }

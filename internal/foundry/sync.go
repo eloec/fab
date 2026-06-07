@@ -42,18 +42,25 @@ type Syncer struct {
 
 // Run executes a sync against the manifest already on disk.
 func (s Syncer) Run(ctx context.Context) (*Lock, error) {
+	url := s.URL
+	if url == "" {
+		url = DefaultBundleURL
+	}
 	if s.Cloner == nil {
-		s.Cloner = bundle.GitCloner{}
+		// file:// URLs and absolute filesystem paths route to PathCloner so
+		// callers can stage a bundle on disk without publishing a git remote.
+		// Anything else (https://, git://, ssh://, …) goes to GitCloner.
+		if strings.HasPrefix(url, "file://") || strings.HasPrefix(url, "/") {
+			s.Cloner = bundle.PathCloner{}
+		} else {
+			s.Cloner = bundle.GitCloner{}
+		}
 	}
 	manifest, err := LoadManifest(filepath.Join(s.Root, ManifestFile))
 	if err != nil {
 		return nil, err
 	}
 
-	url := s.URL
-	if url == "" {
-		url = DefaultBundleURL
-	}
 	ref := s.Ref
 
 	// gaps.md raised the question of CLI ↔ bundle version compatibility.

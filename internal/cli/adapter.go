@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"sort"
 
-	"github.com/fab-oss/foundry/internal/adapter"
+	"github.com/fab-oss/foundry/pkg/adapter"
 	"github.com/fab-oss/foundry/internal/foundry"
 	"github.com/fab-oss/foundry/internal/jsonout"
 	"github.com/fab-oss/foundry/internal/logx"

@@ -1,0 +1,8 @@
+apiVersion: fab/v1
+kind: LinkType
+metadata: { name: UserBelongsToOrganization }
+spec:
+  source:      { layer: meta-core, type: User }
+  target:      { layer: meta-core, type: Organization }
+  cardinality: many_to_one
+  reverseName: members

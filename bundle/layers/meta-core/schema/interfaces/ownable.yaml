@@ -1,0 +1,6 @@
+apiVersion: fab/v1
+kind: Interface
+metadata: { name: Ownable }
+spec:
+  properties:
+    - { name: owner_id, type: string }

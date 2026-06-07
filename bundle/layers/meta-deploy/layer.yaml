@@ -1,0 +1,9 @@
+apiVersion: fab/v1
+kind: Layer
+metadata: { name: meta-deploy, version: 1.0.0 }
+spec:
+  dependsOn:
+    - { name: meta-core, version: ">=1.0.0, <2.0.0" }
+  provides:
+    schema:
+      objects: [Release]

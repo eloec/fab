@@ -1,0 +1,9 @@
+apiVersion: fab/v1
+kind: Aspect
+metadata: { name: UserAuthAspect }
+spec:
+  extends: { layer: meta-core, type: User }
+  properties:
+    - { name: last_login,    type: timestamp }
+    - { name: mfa_enabled,   type: boolean,   editPolicy: user_wins }
+    - { name: failed_logins, type: int,       editPolicy: pipeline_wins }

@@ -1,0 +1,14 @@
+apiVersion: fab/v1
+kind: Layer
+metadata: { name: meta-auth, version: 1.0.0 }
+spec:
+  dependsOn:
+    - { name: meta-core, version: ">=1.0.0, <2.0.0" }
+  provides:
+    schema:
+      objects: [Session, Permission]
+      aspects: [UserAuthAspect]
+    adapters:
+      - { facade: auth, name: cognito }
+      - { facade: auth, name: auth0 }
+      - { facade: auth, name: okta }

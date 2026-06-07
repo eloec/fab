@@ -17,7 +17,7 @@ import (
 // surface so agents using the CLI directly get the same answers.
 func newMCPCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "mcp", Short: "Agent-readable state queries (MCP)."}
-	cmd.AddCommand(newMCPTypesCmd(), newMCPTypeCmd(), newMCPLayersGraphCmd(), newMCPDependentsCmd())
+	cmd.AddCommand(newMCPTypesCmd(), newMCPTypeCmd(), newMCPLayersGraphCmd(), newMCPDependentsCmd(), newMCPServeCmd())
 	return cmd
 }
 

@@ -51,6 +51,55 @@ type SecretsFacade interface {
 	SetSecret(ctx context.Context, ref, value string) error
 }
 
+// AuthFacade is the contract for identity providers (cognito / auth0 / okta).
+// Apps don't construct it directly — `meta-auth` declares the facade in its
+// layer.yaml, the foundry picks an implementation via `adapters: { auth: X }`,
+// and apps consume it through the OSDK at session-establishment points.
+type AuthFacade interface {
+	Adapter
+	// VerifyToken validates a bearer credential and returns the resolved
+	// identity. A nil error guarantees the token is non-expired and signed by
+	// a trusted issuer.
+	VerifyToken(ctx context.Context, token string) (*AuthIdentity, error)
+	// IssueToken mints a credential for a known user. Used by tests and by
+	// internal-flow exchanges; production paths typically delegate to the
+	// provider's hosted UI.
+	IssueToken(ctx context.Context, userID string, ttlSeconds int) (string, error)
+}
+
+// AuthIdentity is the verified principal returned by AuthFacade.VerifyToken.
+// It is shaped to compose with the meta-core User schema — UserID is the
+// primary key in meta-core.User; OrganizationID matches User.organization_id.
+type AuthIdentity struct {
+	UserID         string
+	OrganizationID string
+	Email          string
+	Roles          []string
+	Provider       string
+	Claims         map[string]string
+}
+
+// DatabaseFacade is the contract for relational data stores (postgres / rds /
+// aurora / supabase). The interface is intentionally narrow — apps don't
+// hand-craft SQL through this; they go through the OSDK, which compiles
+// queries against the snapshot. The facade only exposes raw escape hatches
+// (Exec/Query) for migrations, observability probes, and adapter-specific
+// fallbacks (elo_philosophy.md §A9).
+type DatabaseFacade interface {
+	Adapter
+	// DSN returns the resolved connection string. Used by `fab task migrate`
+	// and by health checks. Carries no state — calling it is cheap.
+	DSN() string
+	// Ping verifies the connection is reachable. Returns nil on success.
+	Ping(ctx context.Context) error
+	// Exec runs a statement that returns no rows. The driver- and
+	// provider-specific argument forms are abstracted by ?-style placeholders.
+	Exec(ctx context.Context, sql string, args ...any) error
+	// Query runs a SELECT and returns rows as []map[string]any. Streaming
+	// large result sets is intentionally out of scope here — that's the OSDK.
+	Query(ctx context.Context, sql string, args ...any) ([]map[string]any, error)
+}
+
 // AIFacade is the contract for the AI adapter (anthropic / openai / bedrock /
 // ollama / local). Implementations expose a single Generate that returns
 // model output.
