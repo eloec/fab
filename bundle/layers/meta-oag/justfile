@@ -1,0 +1,18 @@
+# meta-oag task recipes (elo_oag.md §16). Surfaced as `fab task run oag::<recipe>`
+# while the layer is active (FC3 — the devops surface grows with the platform).
+
+# Backfill embeddings for one object type
+embed type:
+    fab oag embed {{type}} --all
+
+# Refresh only objects whose source text drifted from their content hash
+embed-stale type:
+    fab oag embed {{type}} --stale
+
+# OAG health checks: model/dimension mismatches, retriever validity, staleness
+doctor:
+    fab oag doctor
+
+# Run a retriever as a specific user to verify permission scoping
+test-retriever name query user="system":
+    fab oag retriever test {{name}} --query "{{query}}" --as user:{{user}}

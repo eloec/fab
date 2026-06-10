@@ -1,0 +1,12 @@
+apiVersion: fab/v1
+kind: ObjectType
+metadata: { name: Session }
+spec:
+  primaryKey: id
+  properties:
+    - { name: id,         type: string }
+    - { name: user_id,    type: string, indexed: true }
+    - { name: issued_at,  type: timestamp }
+    - { name: expires_at, type: timestamp }
+    - { name: mfa_passed, type: boolean }
+    - { name: ip_address, type: string }

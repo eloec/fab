@@ -1,0 +1,10 @@
+apiVersion: fab/v1
+kind: ObjectType
+metadata: { name: Permission }
+spec:
+  primaryKey: id
+  properties:
+    - { name: id,           type: string }
+    - { name: role,         type: string, values: [admin, agent, viewer] }
+    - { name: resource_glob, type: string }
+    - { name: granted_at,   type: timestamp }

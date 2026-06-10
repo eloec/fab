@@ -1,0 +1,10 @@
+# Cross-layer link per elo_layers.md §5C / elo_ontology.md §5:
+# Organization → Subscription.
+apiVersion: fab/v1
+kind: LinkType
+metadata: { name: OrganizationSubscription }
+spec:
+  source:      { layer: meta-core,    type: Organization }
+  target:      { layer: meta-billing, type: Subscription }
+  cardinality: one_to_one
+  reverseName: organization

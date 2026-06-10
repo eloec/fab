@@ -1,0 +1,12 @@
+# meta-events — event bus layer (elo_layers.md §2). No schema objects: it
+# provides the queue facade and its adapter menu (elo_adapters.md §2).
+apiVersion: fab/v1
+kind: Layer
+metadata: { name: meta-events, version: 1.0.0 }
+spec:
+  dependsOn:
+    - { name: meta-core, version: ">=1.0.0, <2.0.0" }
+  provides:
+    adapters:
+      - facade: queue
+        implementations: [memory, sqs, rabbitmq, kafka, pubsub, eventbridge, mock]

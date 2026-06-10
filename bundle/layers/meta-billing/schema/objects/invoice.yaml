@@ -1,0 +1,24 @@
+# Invoice implements Auditable + Ownable per elo_ontology.md §5.
+apiVersion: fab/v1
+kind: ObjectType
+metadata: { name: Invoice }
+spec:
+  primaryKey: id
+  isolation: { key: organization_id }
+  implements:
+    - { layer: meta-core, interface: Auditable }
+    - { layer: meta-core, interface: Ownable }
+  properties:
+    - { name: id,              type: string }
+    - { name: organization_id, type: string, indexed: true }
+    - { name: subscription_id, type: string, indexed: true }
+    - { name: amount_cents,    type: integer }
+    - { name: currency,        type: string }
+    - { name: status,          type: string, values: [draft, open, paid, void] }
+    - { name: issued_at,       type: timestamp }
+    # Auditable
+    - { name: created_at,      type: timestamp }
+    - { name: updated_at,      type: timestamp }
+    - { name: created_by,      type: string }
+    # Ownable
+    - { name: owner_id,        type: string }

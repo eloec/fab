@@ -1,0 +1,12 @@
+apiVersion: fab/v1
+kind: ObjectType
+metadata: { name: Plan }
+spec:
+  primaryKey: id
+  properties:
+    - { name: id,             type: string }
+    - { name: name,           type: string, unique: true, editPolicy: user_wins }
+    - { name: price_cents,    type: integer }
+    - { name: currency,       type: string }
+    - { name: billing_period, type: string, values: [monthly, yearly] }
+    - { name: active,         type: boolean }

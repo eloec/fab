@@ -1,0 +1,12 @@
+apiVersion: fab/v1
+kind: ObjectType
+metadata: { name: Release }
+spec:
+  primaryKey: id
+  properties:
+    - { name: id,          type: string }
+    - { name: version,     type: string }
+    - { name: assembly,    type: string }
+    - { name: status,      type: string, values: [pending, deploying, deployed, rolled_back, failed] }
+    - { name: deployed_at, type: timestamp }
+    - { name: deployed_by, type: string }

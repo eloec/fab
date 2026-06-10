@@ -1,0 +1,16 @@
+# meta-devops — developer workflow layer (elo_tasks.md). Owns the
+# task-runner facade and ships the onboard/sync/doctor recipes every foundry
+# inherits via the merged gen/justfile.
+apiVersion: fab/v1
+kind: Layer
+metadata: { name: meta-devops, version: 1.0.0 }
+spec:
+  dependsOn:
+    - { name: meta-elo, version: ">=1.0.0" }
+  provides:
+    adapters:
+      - facade: task-runner
+        implementations: [just, invoke, make, mock]
+    tasks:
+      justfile: justfile
+      namespace: devops

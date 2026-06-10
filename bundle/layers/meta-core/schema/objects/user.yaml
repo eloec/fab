@@ -1,0 +1,17 @@
+apiVersion: fab/v1
+kind: ObjectType
+metadata: { name: User }
+spec:
+  primaryKey: id
+  isolation: { key: organization_id }
+  implements:
+    - { layer: meta-core, type: Auditable }
+  properties:
+    - { name: id,              type: string }
+    - { name: organization_id, type: string, indexed: true }
+    - { name: email,           type: string, unique: true, editPolicy: user_wins }
+    - { name: name,            type: string, editPolicy: user_wins }
+    - { name: status,          type: string, values: [active, suspended, deactivated] }
+    - { name: created_at,      type: timestamp }
+    - { name: updated_at,      type: timestamp }
+    - { name: created_by,      type: string }

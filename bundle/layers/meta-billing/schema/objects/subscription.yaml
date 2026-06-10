@@ -1,0 +1,13 @@
+apiVersion: fab/v1
+kind: ObjectType
+metadata: { name: Subscription }
+spec:
+  primaryKey: id
+  isolation: { key: organization_id }
+  properties:
+    - { name: id,              type: string }
+    - { name: organization_id, type: string, indexed: true }
+    - { name: plan_id,         type: string, indexed: true }
+    - { name: status,          type: string, values: [trialing, active, past_due, canceled] }
+    - { name: started_at,      type: timestamp }
+    - { name: canceled_at,     type: timestamp, nullable: true }

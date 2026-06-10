@@ -1,0 +1,12 @@
+# meta-comms — outbound communications layer (elo_layers.md §2). Provides the
+# email facade; smtp is the stdlib implementation, the rest need vendor SDKs.
+apiVersion: fab/v1
+kind: Layer
+metadata: { name: meta-comms, version: 1.0.0 }
+spec:
+  dependsOn:
+    - { name: meta-core, version: ">=1.0.0, <2.0.0" }
+  provides:
+    adapters:
+      - facade: email
+        implementations: [smtp, ses, sendgrid, mailgun, mock]

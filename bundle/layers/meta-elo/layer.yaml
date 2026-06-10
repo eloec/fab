@@ -1,0 +1,4 @@
+apiVersion: fab/v1
+kind: Layer
+metadata: { name: meta-elo, version: 1.0.0 }
+spec: {}

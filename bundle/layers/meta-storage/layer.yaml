@@ -1,0 +1,13 @@
+apiVersion: fab/v1
+kind: Layer
+metadata: { name: meta-storage, version: 1.0.0 }
+spec:
+  dependsOn:
+    - { name: meta-core, version: ">=1.0.0, <2.0.0" }
+  provides:
+    schema:
+      objects: [Attachment]
+    adapters:
+      - { facade: storage, name: s3 }
+      - { facade: storage, name: gcs }
+      - { facade: storage, name: local-fs }

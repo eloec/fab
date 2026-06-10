@@ -1,0 +1,15 @@
+# meta-billing — billing domain layer (elo_ontology.md §5: adds Plan,
+# Subscription, Invoice; links Organization → Subscription).
+apiVersion: fab/v1
+kind: Layer
+metadata: { name: meta-billing, version: 1.0.0 }
+spec:
+  dependsOn:
+    - { name: meta-core, version: ">=1.0.0, <2.0.0" }
+  provides:
+    schema:
+      objects: [Plan, Subscription, Invoice]
+      links:   [OrganizationSubscription]
+    adapters:
+      - facade: billing
+        implementations: [stripe, recurly, mock]

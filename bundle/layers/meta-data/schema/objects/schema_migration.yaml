@@ -1,0 +1,12 @@
+apiVersion: fab/v1
+kind: ObjectType
+metadata: { name: SchemaMigration }
+spec:
+  primaryKey: id
+  properties:
+    - { name: id,         type: string }
+    - { name: layer,      type: string, indexed: true }
+    - { name: version,    type: string }
+    - { name: applied_at, type: timestamp }
+    - { name: checksum,   type: string }
+    - { name: status,     type: string, values: [applied, rolled_back, failed] }

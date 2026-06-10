@@ -1,0 +1,10 @@
+apiVersion: fab/v1
+kind: ObjectType
+metadata: { name: Team }
+spec:
+  primaryKey: id
+  isolation: { key: organization_id }
+  properties:
+    - { name: id,              type: string }
+    - { name: organization_id, type: string, indexed: true }
+    - { name: name,            type: string, editPolicy: user_wins }

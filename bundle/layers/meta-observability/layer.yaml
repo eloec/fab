@@ -1,0 +1,12 @@
+# meta-observability — telemetry layer (elo_layers.md §2). Provides the
+# observability facade; all listed providers need vendor SDKs.
+apiVersion: fab/v1
+kind: Layer
+metadata: { name: meta-observability, version: 1.0.0 }
+spec:
+  dependsOn:
+    - { name: meta-core, version: ">=1.0.0, <2.0.0" }
+  provides:
+    adapters:
+      - facade: observability
+        implementations: [datadog, grafana, cloudwatch, mock]

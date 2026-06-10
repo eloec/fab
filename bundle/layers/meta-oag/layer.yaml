@@ -1,0 +1,22 @@
+# meta-oag — Ontology-Augmented Generation (elo_oag.md §14). Upstream layer,
+# opt-in. Depends on meta-elo (ontology runtime, ObjectSet query engine,
+# Index Funnel, OSDK) and meta-ai (the embedding adapters). Adding this layer
+# makes Retriever a valid schema kind, registers the embedding Function
+# runtime, and surfaces `fab oag` tasks; removing it makes them disappear
+# (FC3).
+apiVersion: fab/v1
+kind: Layer
+metadata: { name: meta-oag, version: 1.0.0, origin: upstream }
+spec:
+  dependsOn:
+    - { name: meta-elo, version: ">=1.0.0, <2.0.0" }
+    - { name: meta-ai, version: ">=1.0.0, <2.0.0" }
+  provides:
+    kinds: [Retriever]
+    runtimes: [embedding]
+    adapters:
+      - facade: vector-index
+        implementations: [pgvector, memory, qdrant, lancedb]
+    tasks:
+      justfile: justfile
+      namespace: oag

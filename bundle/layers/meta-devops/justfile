@@ -1,0 +1,17 @@
+# meta-devops recipes — merged into the foundry's gen/justfile by `fab sync`
+# (elo_tasks.md §6). Namespaced as devops::<recipe>.
+
+# One-command setup for a fresh clone: pull layers, resolve, validate.
+onboard:
+    fab sync
+    fab resolve
+    fab schema validate
+
+# Refresh the layer cache and the lock file.
+sync:
+    fab sync
+
+# Diagnose the foundry: layer graph, schema, adapter selection.
+doctor:
+    fab doctor
+    fab adapter list

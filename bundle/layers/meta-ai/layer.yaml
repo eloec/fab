@@ -1,0 +1,16 @@
+# meta-ai — AI as a first-class layer (elo_agentic.md §6). Upstream layer,
+# opt-in: not active unless declared in foundry.yaml. The FDE defines AI
+# Functions and pipeline sources in their own schema/ — this layer only
+# provides the adapter facades.
+apiVersion: fab/v1
+kind: Layer
+metadata: { name: meta-ai, version: 1.0.0, origin: upstream }
+spec:
+  dependsOn:
+    - { name: meta-elo, version: ">=1.0.0" }
+  provides:
+    adapters:
+      - facade: ai
+        implementations: [anthropic, openai, bedrock, ollama, local, mock]
+      - facade: embedding
+        implementations: [local, mock]

@@ -1,0 +1,11 @@
+# meta-compute — workload placement layer (elo_apps.md §4: adapters.compute).
+apiVersion: fab/v1
+kind: Layer
+metadata: { name: meta-compute, version: 1.0.0 }
+spec:
+  dependsOn:
+    - { name: meta-core, version: ">=1.0.0, <2.0.0" }
+  provides:
+    adapters:
+      - facade: compute
+        implementations: [kubernetes, ecs, cloud-run, mock]
